@@ -1502,11 +1502,13 @@ function applyOptionRate(row){
   }
   const map = getRateMapping(optionType);
   if(!map) return;
+  // MIDNIGHT SURCHARGE has a Qty: amount = Qty × per-unit rate.
+  const mult = optionTypeHasQty(optionType) ? (Number(row.querySelector('.optionQty').value)||1) : 1;
   if(map.flat != null){
-    row.querySelector('.optionAmount').value = map.flat;
+    row.querySelector('.optionAmount').value = map.flat * mult;
   } else if(map.byVehicle){
     const vehicle = document.getElementById('f_vehicle').value;
-    if(vehicle && map.byVehicle[vehicle] != null) row.querySelector('.optionAmount').value = map.byVehicle[vehicle];
+    if(vehicle && map.byVehicle[vehicle] != null) row.querySelector('.optionAmount').value = map.byVehicle[vehicle] * mult;
   } else if(map.percentOfCost != null){
     const qty = Number(document.getElementById('f_qty').value)||0;
     const unitCost = Number(document.getElementById('f_unitCost').value)||0;
@@ -1526,7 +1528,15 @@ function fmtOptionLabel(o){
 function optionTypeNeedsNote(v){
   return v === 'MISCELLANEOUS' || v === '杂项费用' || /^ADDITIONAL STOP/i.test(v||'') || /^MIDNIGHT SURCHARGE/i.test(v||'');
 }
+// Only MIDNIGHT SURCHARGE rows show a Qty box (amount stays the line total).
+function optionTypeHasQty(v){ return /^MIDNIGHT SURCHARGE/i.test(v||''); }
 function updateOptionNoteVisibility(row){
+  const qtyEl = row.querySelector('.optionQty');
+  if(qtyEl){
+    const has = optionTypeHasQty(row.querySelector('.optionType').value);
+    qtyEl.style.display = has ? '' : 'none';
+    if(has && !qtyEl.value) qtyEl.value = 1;
+  }
   const noteEl = row.querySelector('.optionNote');
   noteEl.style.display = optionTypeNeedsNote(row.querySelector('.optionType').value) ? '' : 'none';
 }
@@ -1537,19 +1547,21 @@ function additionalOptionsFor(hostName){
   const pool = [...new Set([...ADDITIONAL_OPTIONS, ...DATA.rates.map(r=>r.jobType).filter(Boolean)])];
   return filterJobTypesForHost(pool, hostName);
 }
-function addOptionRow(optionType, amount, note){
+function addOptionRow(optionType, amount, note, qty){
   const list = document.getElementById('optionsList');
   const row = document.createElement('div');
   row.className = 'optionRow';
   row.style.cssText = 'display:flex;gap:8px;margin-bottom:6px;';
   const opts = additionalOptionsFor(document.getElementById('f_client').value);
   row.innerHTML = `<select class="optionType" style="flex:2;"><option value="">— select option —</option>${[...opts].sort((a,b)=>a.localeCompare(b)).map(o=>`<option value="${o.replace(/"/g,'&quot;')}">${o}</option>`).join('')}</select>
+    <input type="number" class="optionQty" value="${qty ?? ''}" placeholder="Qty" step="any" min="0" title="Qty" style="flex:0 0 60px;display:none;">
     <input type="number" class="optionAmount" value="${amount ?? ''}" placeholder="Amount (S$)" step="any" style="flex:1;">
     <input type="text" class="optionNote" value="${(note ?? '').replace(/"/g,'&quot;')}" placeholder="Describe item…" style="flex:2;">
     <button type="button" class="btn secondary removeRowBtn" style="padding:6px 10px;flex:0 0 auto;">✕</button>`;
   row.querySelector('.optionType').value = optionType || '';
   row.querySelector('.removeRowBtn').addEventListener('click', ()=>{ row.remove(); recalc(); });
   row.querySelector('.optionAmount').addEventListener('input', recalc);
+  row.querySelector('.optionQty').addEventListener('input', ()=>applyOptionRate(row));
   row.querySelector('.optionType').addEventListener('change', ()=>{ applyOptionRate(row); updateOptionNoteVisibility(row); });
   updateOptionNoteVisibility(row);
   list.appendChild(row);
@@ -1735,7 +1747,7 @@ async function openJobModal(id){
   document.getElementById('optionsList').innerHTML = '';
   if(id){
     const {data: options} = await sb.from(TBL.job_options).select('*').eq('job_id', id).order('id');
-    (options||[]).forEach(o=>addOptionRow(o.optionType, o.amount, o.note));
+    (options||[]).forEach(o=>addOptionRow(o.optionType, o.amount, o.note, o.qty));
   }
   recalc();
 
@@ -1774,12 +1786,16 @@ function buildTripDetails({hostName, uid, costCentre, pax, itinerary, driver, st
 
 async function syncStopsAndExtras(jobId){
   const options = [...document.querySelectorAll('#optionsList .optionRow')]
-    .map(row=>({
-      job_id: jobId,
-      optionType: row.querySelector('.optionType').value,
-      amount: Number(row.querySelector('.optionAmount').value)||0,
-      note: row.querySelector('.optionNote').value.trim() || null,
-    }))
+    .map(row=>{
+      const o = {
+        job_id: jobId,
+        optionType: row.querySelector('.optionType').value,
+        amount: Number(row.querySelector('.optionAmount').value)||0,
+        note: row.querySelector('.optionNote').value.trim() || null,
+      };
+      if(optionTypeHasQty(o.optionType)) o.qty = Number(row.querySelector('.optionQty').value)||1;
+      return o;
+    })
     .filter(o=>o.optionType);
 
   await sb.from(TBL.job_options).delete().eq('job_id', jobId);

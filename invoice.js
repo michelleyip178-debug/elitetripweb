@@ -67,6 +67,8 @@ function extractPax(text){
   return m ? m[1].trim() : null;
 }
 function isHourlyJobType(jobType){ return /HOURLY|包车服务|每小时/i.test(jobType||''); }
+// Additional-option Qty (MIDNIGHT SURCHARGE); older rows have none, so 1.
+function optQty(o){ const q = Number(o.qty); return q > 0 ? q : 1; }
 function escHtml(s){ return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 
 // Same line-item description logic as buildItemDescription() in app.js.
@@ -197,7 +199,7 @@ function renderInvoices({invoiceNumbers, jobs, clients, drivers, invoiceMeta, jo
       const jobSn = ++sn;
       const addonRows = optionsByJob(j.id).filter(o=>(o.optionType||'').toUpperCase()!=='CREDIT CARD CHARGES').map(o=>{
         subtotal += Number(o.amount)||0;
-        return `<tr><td class="sn">${++sn}</td><td></td><td>${escHtml(o.optionType||'')}</td><td>${escHtml(o.note||'')}</td><td class="num">1</td><td class="num">${Number(o.amount||0).toFixed(2)}</td><td class="num">${Number(o.amount||0).toFixed(2)}</td></tr>`;
+        return `<tr><td class="sn">${++sn}</td><td></td><td>${escHtml(o.optionType||'')}</td><td>${escHtml(o.note||'')}</td><td class="num">${optQty(o)}</td><td class="num">${(Number(o.amount||0)/optQty(o)).toFixed(2)}</td><td class="num">${Number(o.amount||0).toFixed(2)}</td></tr>`;
       }).join('');
       // Credit card charges apply to the whole booking, not per job/driver —
       // pulled out here and combined into one line below instead of repeating.
