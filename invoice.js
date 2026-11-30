@@ -190,12 +190,14 @@ function renderInvoices({invoiceNumbers, jobs, clients, drivers, invoiceMeta, jo
 
     let subtotal = 0;
     let creditCardTotal = 0;
+    let sn = 0; // running S/N across every line item (jobs, add-ons, credit card)
     const rows = invJobs.map(j=>{
       const cost = (Number(j.qty)||0) * (Number(j.unitCost)||0);
       subtotal += cost;
+      const jobSn = ++sn;
       const addonRows = optionsByJob(j.id).filter(o=>(o.optionType||'').toUpperCase()!=='CREDIT CARD CHARGES').map(o=>{
         subtotal += Number(o.amount)||0;
-        return `<tr><td></td><td>${escHtml(o.optionType||'')}</td><td>${escHtml(o.note||'')}</td><td class="num">1</td><td class="num">${Number(o.amount||0).toFixed(2)}</td><td class="num">${Number(o.amount||0).toFixed(2)}</td></tr>`;
+        return `<tr><td class="sn">${++sn}</td><td></td><td>${escHtml(o.optionType||'')}</td><td>${escHtml(o.note||'')}</td><td class="num">1</td><td class="num">${Number(o.amount||0).toFixed(2)}</td><td class="num">${Number(o.amount||0).toFixed(2)}</td></tr>`;
       }).join('');
       // Credit card charges apply to the whole booking, not per job/driver —
       // pulled out here and combined into one line below instead of repeating.
@@ -204,6 +206,7 @@ function renderInvoices({invoiceNumbers, jobs, clients, drivers, invoiceMeta, jo
         creditCardTotal += Number(o.amount)||0;
       });
       return `<tr>
+        <td class="sn">${jobSn}</td>
         <td>${j.date ? toDMY(j.date) : ''}</td>
         <td>${escHtml(j.jobType||'')}</td>
         <td>${escHtml(buildItemDescription(j, drivers))}</td>
@@ -211,7 +214,7 @@ function renderInvoices({invoiceNumbers, jobs, clients, drivers, invoiceMeta, jo
         <td class="num">${Number(j.unitCost||0).toFixed(2)}</td>
         <td class="num">${Number(cost).toFixed(2)}</td>
       </tr>${addonRows}`;
-    }).join('') + (creditCardTotal > 0 ? `<tr><td></td><td>CREDIT CARD CHARGES</td><td>CREDIT CARD CHARGES (10%)</td><td class="num">1</td><td class="num">${creditCardTotal.toFixed(2)}</td><td class="num">${creditCardTotal.toFixed(2)}</td></tr>` : '');
+    }).join('') + (creditCardTotal > 0 ? `<tr><td class="sn">${++sn}</td><td></td><td>CREDIT CARD CHARGES</td><td>CREDIT CARD CHARGES (10%)</td><td class="num">1</td><td class="num">${creditCardTotal.toFixed(2)}</td><td class="num">${creditCardTotal.toFixed(2)}</td></tr>` : '');
 
     const billToLines = [isRealCompany(company) ? company : hostName];
     if(client?.billingAddress) billToLines.push(client.billingAddress);
@@ -248,7 +251,7 @@ function renderInvoices({invoiceNumbers, jobs, clients, drivers, invoiceMeta, jo
         </div>
       </div>
       <table>
-        <thead><tr><th>Date</th><th>Service</th><th>Description</th><th class="num">Qty</th><th class="num">Rate</th><th class="num">Amount</th></tr></thead>
+        <thead><tr><th>S/N</th><th>Date</th><th>Service</th><th>Description</th><th class="num">Qty</th><th class="num">Rate</th><th class="num">Amount</th></tr></thead>
         <tbody>${rows}</tbody>
       </table>
       <div class="invoice-footer">
