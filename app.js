@@ -478,6 +478,15 @@ wireSortableHeaders('invoicesTable', 'invoices', ()=>renderInvoices());
 document.getElementById('jobsClearSortBtn').addEventListener('click', ()=>{ sortState.jobs = null; renderJobs(); });
 document.getElementById('invoicesClearSortBtn').addEventListener('click', ()=>{ sortState.invoices = null; renderInvoices(); });
 
+// Default Job Log order: date, start time, then host, so the same booking's rows
+// (e.g. several drivers) sit together regardless of when they were keyed in.
+function compareJobSlot(a,b){
+  const host = j=>(j.hostName||'').trim().toUpperCase();
+  return (a.date||'').localeCompare(b.date||'')
+    || (a.startTime||'').localeCompare(b.startTime||'')
+    || host(a).localeCompare(host(b))
+    || (a.id-b.id);
+}
 function renderJobs(_skipFit){
   populateFilterOptions();
   const month = document.getElementById('fMonth').value;
@@ -496,9 +505,9 @@ function renderJobs(_skipFit){
   if(sortState.jobs){
     const acc = JOBS_SORT_ACCESSORS[sortState.jobs.key];
     const dir = sortState.jobs.dir === 'asc' ? 1 : -1;
-    jobs.sort((a,b)=> dir * compareValues(acc(a), acc(b)));
+    jobs.sort((a,b)=> dir * compareValues(acc(a), acc(b)) || compareJobSlot(a,b));
   } else {
-    jobs.sort((a,b)=> new Date(a.date) - new Date(b.date) || (a.id-b.id));
+    jobs.sort(compareJobSlot);
   }
   updateSortArrows('jobsTable', 'jobs');
 
