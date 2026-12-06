@@ -478,13 +478,15 @@ wireSortableHeaders('invoicesTable', 'invoices', ()=>renderInvoices());
 document.getElementById('jobsClearSortBtn').addEventListener('click', ()=>{ sortState.jobs = null; renderJobs(); });
 document.getElementById('invoicesClearSortBtn').addEventListener('click', ()=>{ sortState.invoices = null; renderInvoices(); });
 
-// Default Job Log order: date, host, then start time (ascending), so the same booking's rows
+// Default Job Log order: date, start time (ascending), then host, so the same booking's rows
 // (e.g. several drivers) sit together regardless of when they were keyed in.
 function compareJobSlot(a,b){
   const host = j=>(j.hostName||'').trim().toUpperCase();
+  // Zero-pad so "7:00" sorts before "14:00".
+  const time = j=>j.startTime ? String(j.startTime).padStart(5,'0') : '';
   return (a.date||'').localeCompare(b.date||'')
+    || time(a).localeCompare(time(b))
     || host(a).localeCompare(host(b))
-    || (a.startTime||'').localeCompare(b.startTime||'')
     || (a.id-b.id);
 }
 function renderJobs(_skipFit){
