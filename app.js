@@ -1379,6 +1379,8 @@ function renderRates(){
   if(search){
     rows = rows.filter(r=>(r.jobType||'').toLowerCase().includes(search));
   }
+  // A–Z by Job Type; zh-CN collation puts Chinese names in pinyin order.
+  rows.sort((a,b)=>(a.jobType||'').trim().localeCompare((b.jobType||'').trim(), 'zh-CN', {sensitivity:'base', numeric:true}));
   if(WORKSPACE === 'nonmaersk'){
     document.getElementById('ratesChineseSection').style.display = '';
     const chineseRows = rows.filter(r=>hasChineseText(r.jobType));
